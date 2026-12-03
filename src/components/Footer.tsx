@@ -26,6 +26,7 @@ export default function Footer() {
               <li>七系统AI深度融合解读</li>
               <li>HD 排盘结果与 Jovian 认证版一致</li>
               <li>大理 · 银桥</li>
+              <li><a href="/privacy" className="hover:text-[var(--text-accent)] transition-colors">隐私政策</a>　·　<a href="/terms" className="hover:text-[var(--text-accent)] transition-colors">用户协议</a></li>
             </ul>
           </div>
           <div>
@@ -41,7 +42,7 @@ export default function Footer() {
             <h4 className="text-sm font-bold text-[var(--text-primary)] mb-3">🏠 家族站点</h4>
             <ul className="space-y-1.5 text-xs text-[var(--text-secondary)]">
               <li><a href="https://www.stella-aiedu.com" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--text-accent)] transition-colors">Stella 教育智囊 →</a></li>
-              <li className="text-[var(--text-tertiary)] cursor-default">见己学园 · 即将上线</li>
+              <li><a href="https://jianjixueyuan.com/" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--text-accent)] transition-colors">见己学园 →</a></li>
             </ul>
           </div>
         </div>

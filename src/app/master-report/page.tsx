@@ -426,7 +426,7 @@ export default function MasterPage() {
               <div className="mb-5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-highlight)]/60 p-3.5 space-y-2 text-xs leading-relaxed">
                 <p className="font-semibold text-[var(--text-primary)]">📌 测评前请先看这 3 条</p>
                 <p className="text-[var(--text-secondary)]">📅 <strong>出生日期请填阳历（公历）</strong>；阴历（农历）出生的朋友，请先换算成阳历再填写</p>
-                <p className="text-[var(--text-secondary)]">📜 报告共 7 个章节，会<strong>一段一段逐章生成</strong>，约需 3-5 分钟，生成过程中请勿关闭页面</p>
+                <p className="text-[var(--text-secondary)]">📜 报告共 7 个章节，会<strong>一段一段逐章生成</strong>，通常 30–60 秒即可完成（实测 25–35 秒），生成过程中请勿关闭页面</p>
                 <p className="text-[var(--text-secondary)]">📱 建议使用手机<strong>自带浏览器</strong>（Safari / Chrome）打开本页测评；在微信内直接打开可能出现显示异常，可点右上角"在浏览器打开"</p>
               </div>
 

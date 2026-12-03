@@ -188,6 +188,15 @@ export const CITY_COORDS: Record<string, [number, number]> = {
   '西班牙':[40.42,-3.70],'荷兰':[52.37,4.90],'瑞士':[46.95,7.45],'瑞典':[59.33,18.07],
   '挪威':[59.91,10.75],'丹麦':[55.68,12.57],'芬兰':[60.17,24.94],'奥地利':[48.21,16.37],
   '比利时':[50.85,4.35],'爱尔兰':[53.35,-6.26],'葡萄牙':[38.72,-9.14],'希腊':[37.98,23.73],
+  '黄石':[30.20,115.04],'十堰':[32.63,110.80],'鄂州':[30.39,114.89],'荆门':[31.04,112.20],
+  '孝感':[30.92,113.92],'荆州':[30.33,112.24],'黄冈':[30.45,114.87],'咸宁':[29.84,114.32],
+  '随州':[31.69,113.38],'恩施州':[30.27,109.49],'恩施':[30.27,109.49],'咸丰':[29.68,109.15],
+  '利川':[30.29,108.94],'仙桃':[30.36,113.45],'潜江':[30.40,112.90],'天门':[30.66,113.17],
+  '神农架':[31.74,110.68],'大冶':[30.10,114.97],'丹江口':[32.54,111.51],'宜都':[30.38,111.45],
+  '当阳':[30.82,111.79],'枝江':[30.43,111.76],'老河口':[32.38,111.67],'枣阳':[32.13,112.77],
+  '宜城':[31.72,112.26],'钟祥':[31.17,112.59],'应城':[30.93,113.57],'安陆':[31.26,113.69],
+  '汉川':[30.65,113.84],'石首':[29.72,112.40],'洪湖':[29.83,113.47],'松滋':[30.18,111.77],
+  '麻城':[31.18,115.02],'武穴':[29.85,115.56],'赤壁':[29.72,113.90],'广水':[31.62,113.83],
   '波兰':[52.23,21.01],'捷克':[50.08,14.44],'匈牙利':[47.50,19.04],'俄罗斯':[55.76,37.62],
   '乌克兰':[50.45,30.52],'美国':[38.91,-77.04],'加拿大':[45.42,-75.70],'墨西哥':[19.43,-99.13],
   '巴西':[-15.79,-47.88],'阿根廷':[-34.60,-58.38],'智利':[-33.45,-70.67],'秘鲁':[-12.05,-77.04],
@@ -197,11 +206,41 @@ export const CITY_COORDS: Record<string, [number, number]> = {
   '埃塞俄比亚':[9.03,38.75],'坦桑尼亚':[-6.79,39.21],'加纳':[5.60,-0.19],'安哥拉':[-8.84,13.23],
 };
 
-// 出生地经纬度解析：城市精确值 → location（省/国）兜底 → 北京兜底
-export function getBirthCoords(city?: string, location?: string): { lat: number; lon: number } {
-  const hit = (city && CITY_COORDS[city]) || (location && CITY_COORDS[location]);
-  if (hit) return { lat: hit[0], lon: hit[1] };
-  return { lat: 39.90, lon: 116.40 }; // 未知地点兜底：北京
+const PROVINCE_KEYS = ['北京','天津','上海','重庆','河北','山西','内蒙古','辽宁','吉林','黑龙江','江苏','浙江','安徽',
+  '福建','江西','山东','河南','湖北','湖南','广东','广西','海南','四川','贵州','云南','西藏','陕西','甘肃','青海',
+  '宁夏','新疆','香港','澳门','台湾'];
+
+/**
+ * 出生地经纬度解析。
+ * 顺序：城市精确值 → location 精确值 → location 里包含的城市名（取最长命中）→ 包含的省级名称（省会近似）→ 北京兜底。
+ * 只要不是精确命中城市，就返回 approximate=true，报告里必须声明「按省级中心近似」，
+ * 因为上升/宫位对经度极敏感：误差 1° 经度 ≈ 4 分钟时间 ≈ 1° 上升。
+ */
+export function getBirthCoords(city?: string, location?: string): { lat: number; lon: number; approximate: boolean; matched?: string } {
+  const exact = (city && CITY_COORDS[city]) || (location && CITY_COORDS[location]);
+  if (exact) return { lat: exact[0], lon: exact[1], approximate: false, matched: city || location };
+
+  const haystack = `${city || ''} ${location || ''}`.trim();
+  if (haystack) {
+    // 命中规则：名字越长越具体；同样长时取地址里出现得更靠后的那个
+    // （中文地址由大到小写，「恩施州咸丰县」应命中咸丰而不是恩施）。
+    const matches = Object.keys(CITY_COORDS)
+      .filter((key) => !PROVINCE_KEYS.includes(key) && key.length >= 2)
+      .map((key) => ({ key, at: haystack.lastIndexOf(key) }))
+      .filter((item) => item.at >= 0)
+      .sort((a, b) => (b.key.length - a.key.length) || (b.at - a.at));
+    if (matches.length) {
+      const hit = CITY_COORDS[matches[0].key];
+      return { lat: hit[0], lon: hit[1], approximate: false, matched: matches[0].key };
+    }
+    for (const province of PROVINCE_KEYS) {
+      if (haystack.includes(province)) {
+        const hit = CITY_COORDS[province] || CITY_COORDS[`${province}省`] || CITY_COORDS[`${province}市`];
+        if (hit) return { lat: hit[0], lon: hit[1], approximate: true, matched: province };
+      }
+    }
+  }
+  return { lat: 39.90, lon: 116.40, approximate: true, matched: '北京兜底' };
 }
 
 // 时区映射

@@ -38,6 +38,7 @@ export default function EmailAuthForm({ mode }: EmailAuthFormProps) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [awaitingVerification, setAwaitingVerification] = useState(false);
+  const [agreed, setAgreed] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -54,6 +55,11 @@ export default function EmailAuthForm({ mode }: EmailAuthFormProps) {
     event.preventDefault();
     setError('');
     setNotice('');
+
+    if (mode === 'register' && !agreed) {
+      setError('请先阅读并同意《用户协议》与《隐私政策》');
+      return;
+    }
 
     if (!isValidEmail(email)) {
       setError('请输入有效的邮箱地址');
@@ -210,6 +216,24 @@ export default function EmailAuthForm({ mode }: EmailAuthFormProps) {
           </div>
         )}
 
+        {isRegister && !awaitingVerification && (
+          <label className="flex items-start gap-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+            <input
+              type="checkbox"
+              checked={agreed}
+              onChange={(event) => setAgreed(event.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 accent-[var(--text-accent)]"
+            />
+            <span>
+              我已阅读并同意
+              <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-[var(--text-accent)] hover:underline">《用户协议》</a>
+              与
+              <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-[var(--text-accent)] hover:underline">《隐私政策》</a>
+              ；为孩子填写出生资料时，我确认已取得监护人同意。
+            </span>
+          </label>
+        )}
+
         {error && (
           <div role="alert" className="text-sm leading-relaxed text-red-500 bg-red-500/5 border border-red-500/15 rounded-lg px-3 py-2">
             {error}
@@ -226,7 +250,7 @@ export default function EmailAuthForm({ mode }: EmailAuthFormProps) {
             {loading ? '发送中…' : '重新发送验证邮件'}
           </button>
         ) : (
-          <button type="submit" disabled={loading || !isConfigured} className="btn-jade">
+          <button type="submit" disabled={loading || !isConfigured || (isRegister && !agreed)} className="btn-jade">
             {loading ? '处理中…' : isRegister ? '注册并发送验证邮件' : '登录'}
           </button>
         )}

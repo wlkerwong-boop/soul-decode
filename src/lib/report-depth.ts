@@ -14,10 +14,23 @@ export interface PersonalReportContext {
   gender: string;
   birth: string;
   location: string;
+  /** 出生地坐标精度说明：非精确命中城市时，报告必须声明上升/宫位为近似值。 */
+  locationNote?: string;
   bazi: {
     pillars: string[];
     dayMaster: string;
     elementDistribution: Record<string, number>;
+    shiShen?: Record<string, string>;
+    shiShenZhi?: Record<string, string>;
+    hiddenStems?: Record<string, string>;
+    relations?: string[];
+    dayun?: {
+      startText: string;
+      startSolar: string;
+      direction: string;
+      steps: { ganzhi: string; shiShen: string; startAge: number; endAge: number; startYear: number; endYear: number }[];
+      current: { ganzhi: string; shiShen: string; startAge: number; endAge: number; startYear: number; endYear: number } | null;
+    } | null;
   };
   hd: any;
   ziwei: any;
@@ -26,8 +39,8 @@ export interface PersonalReportContext {
   liunian: string;
 }
 
-export function calculateReportBazi(year: number, month: number, day: number, hour: number, minute = 0) {
-  return calculateAuthoritativeBazi(year, month, day, hour, minute, 'Asia/Shanghai');
+export function calculateReportBazi(year: number, month: number, day: number, hour: number, minute = 0, gender = '男') {
+  return calculateAuthoritativeBazi(year, month, day, hour, minute, 'Asia/Shanghai', gender);
 }
 
 /**
@@ -42,8 +55,9 @@ export function calculateReportBaziForTimezone(
   hour: number,
   minute = 0,
   _timezone = 'Asia/Shanghai',
+  gender = '男',
 ) {
-  return calculateReportBazi(year, month, day, hour, minute);
+  return calculateReportBazi(year, month, day, hour, minute, gender);
 }
 
 export function calculateWuyunLiuqi(year: number) {
@@ -63,10 +77,52 @@ export function calculateWuyunLiuqi(year: number) {
   };
 }
 
+/** 五行计数必须把 0 也写出来：漏掉「土0」会让读者误以为数据不全，也遮住了缺印/缺官杀这类关键信息。 */
 export function formatElementDistribution(distribution: Record<string, number>) {
   const order = ['木', '火', '土', '金', '水'];
-  const values = order.filter(element => distribution[element]).map(element => `${element}${distribution[element]}`);
-  return values.length ? values.join(' ') : '（数据暂缺）';
+  if (!distribution || !Object.keys(distribution).length) return '（数据暂缺）';
+  return order.map(element => `${element}${distribution[element] ?? 0}`).join(' ');
+}
+
+/** 十神一行：年月日时四柱天干对日主的关系，日柱固定标「日主」。 */
+function formatShiShen(bazi: PersonalReportContext['bazi']) {
+  const s = bazi.shiShen;
+  if (!s) return '';
+  return `十神（干）：年${s.year}、月${s.month}、日${s.day}、时${s.time}`;
+}
+
+/** 大运一行：起运时间 + 当前大运 + 八步大运干支。无数据时明确说「未提供」，不许编。 */
+function formatDayun(bazi: PersonalReportContext['bazi']) {
+  const d = bazi.dayun;
+  if (!d) return '大运：本次数据未提供起运';
+  const current = d.current
+    ? `当前大运：${d.current.ganzhi}（${d.current.shiShen}，${d.current.startYear}–${d.current.endYear}，${d.current.startAge}–${d.current.endAge}岁）`
+    : '当前大运：不在已列区间内';
+  const steps = d.steps.map(item => `${item.startAge}岁${item.ganzhi}${item.shiShen ? `(${item.shiShen})` : ''}`).join('、');
+  return `大运：${d.direction}，起运${d.startText}（${d.startSolar}起）｜${current}｜八步：${steps}`;
+}
+
+function formatRelations(bazi: PersonalReportContext['bazi']) {
+  return bazi.relations?.length ? `地支关系：${bazi.relations.join('；')}` : '地支关系：四柱无冲合刑害';
+}
+
+/** 紫微四化：iztro 已按生年干给出禄权科忌，缺则明确说未取到。 */
+function formatZiweiSihua(ziwei: any) {
+  const sihua = ziwei?.sihua;
+  if (!Array.isArray(sihua) || !sihua.length) return '';
+  const label: Record<string, string> = { 禄: '化禄', 权: '化权', 科: '化科', 忌: '化忌' };
+  return `紫微四化：${sihua.map((item: any) => `${item.star}${label[item.mutagen] || `化${item.mutagen}`}（${item.palace}）`).join('、')}`;
+}
+
+/** 占星：上升/天顶 + 主要相位。数据缺失时整行不出现，避免误导。 */
+function formatAstrologyExtra(astrology: any) {
+  const parts: string[] = [];
+  if (astrology?.ascendant) parts.push(`上升${astrology.ascendant.sign}${astrology.ascendant.degree}°`);
+  if (astrology?.midheaven) parts.push(`天顶${astrology.midheaven.sign}${astrology.midheaven.degree}°`);
+  if (Array.isArray(astrology?.aspects) && astrology.aspects.length) {
+    parts.push(`主要相位：${astrology.aspects.slice(0, 8).map((a: any) => `${a.a}${a.type}${a.b}（${a.orb}°）`).join('、')}`);
+  }
+  return parts.join('｜');
 }
 
 function serializeContext(context: PersonalReportContext) {
@@ -82,12 +138,16 @@ function serializeContext(context: PersonalReportContext) {
   const lifeLine = life
     ? `生命周期：${life.status}；分析模式：${life.mode}；出生时刻可信度：${getTimeConfidenceLabel(life.timeConfidence)}；分析日期：${life.analysisDate}`
     : '生命周期：在世当前人生模式；出生时刻可信度：精确';
-  return `出生：${context.birth}；出生地：${context.location}；${ageLabel}；性别：${context.gender}
+  return `出生：${context.birth}；出生地：${context.location}；${ageLabel}；性别：${context.gender}${context.locationNote ? `；坐标精度：${context.locationNote}` : ''}
 ${lifeLine}
 八字：${context.bazi.pillars.join(' ')}；日主${context.bazi.dayMaster}；五行${formatElementDistribution(context.bazi.elementDistribution)}
+${formatShiShen(context.bazi)}
+${formatRelations(context.bazi)}
+${formatDayun(context.bazi)}
 人类图：${hd}
 紫微斗数：${ziwei}
-占星：${context.astrology?.zodiac || ''}；${planets}
+${formatZiweiSihua(context.ziwei)}
+占星：${context.astrology?.zodiac || ''}；${planets}${formatAstrologyExtra(context.astrology) ? `；${formatAstrologyExtra(context.astrology)}` : ''}
 五运六气：${context.wuyun.description}
 流年：${context.liunian}`;
 }
@@ -117,11 +177,17 @@ export function buildPersonalReportDataDeclaration(context: PersonalReportContex
     '## 0. 排盘数据声明',
     '',
     `- 出生：${context.birth}｜出生地：${context.location}｜${ageLabel}｜性别：${context.gender}`,
+    ...(context.locationNote ? [`- 坐标精度：${context.locationNote}`] : []),
     lifeLine + notices,
     `- 八字四柱：${context.bazi.pillars.join(' ')}｜日主：${context.bazi.dayMaster}｜五行：${formatElementDistribution(context.bazi.elementDistribution)}`,
+    `- ${formatShiShen(context.bazi)}`,
+    `- ${formatRelations(context.bazi)}`,
+    `- ${formatDayun(context.bazi)}`,
     `- 人类图：${hd}`,
     `- 紫微斗数：${ziwei}`,
+    ...(formatZiweiSihua(context.ziwei) ? [`- ${formatZiweiSihua(context.ziwei)}`] : []),
     `- 占星：${context.astrology?.zodiac || ''}｜${planets}`,
+    ...(formatAstrologyExtra(context.astrology) ? [`- 占星补充：${formatAstrologyExtra(context.astrology)}`] : []),
     `- 五运六气：${context.wuyun.description}`,
     `- 流年：${context.liunian}`,
     '',
@@ -133,8 +199,11 @@ export function buildPersonalReportDataDeclaration(context: PersonalReportContex
 export const PERSONAL_REPORT_SYSTEM_PROMPT = `你是严谨而温暖的生命蓝图解读者。你必须只依据输入的真实排盘数据写作，不补造通道、宫星、十神、行星、年龄节点或医学结论。
 
 纪律：
-1. 每个关键论断必须就近挂至少一个具体数据；优先给出通道编号、宫位主星、日主与五行数量、行星星座。
+1. 每个关键论断必须就近挂至少一个具体数据；优先给出通道编号、宫位主星与四化、日主与十神、大运干支、行星星座与上升/相位。
 2. 不同传统体系可作为象征性观察视角，不能互相验证，也不能证明人的性格、能力或未来；避免把推测写成事实。
+2.1 五行数量、十神、四化、相位一律只作「象征观察」引用，必须写成「提示/可能」，不得写成因果（例如不可写「水多所以您内向」）。若某一章声明不使用某一层数据，全文都不得再用它反推性格——前后口径必须一致。
+2.2 数据声明已给出十神、大运、四化、上升与相位时，直接引用这些字段；只有声明写「未提供」时才可以说缺数据，禁止自行补造。
+2.3 不得使用人类图「爻线年龄分段」这类没有公认依据的自创体系来描述年龄阶段；人生角色只写爻位特征与可核对的行为描述。
 3. 全篇使用尊称“您”，不要使用“你”；口语化但有专业密度；禁止“您很有魅力”一类无数据空话。
 4. 所有建议必须落到动作、时辰、频次或可直接练习的话术。
 5. 命理只作自我观察，不替代医疗、法律或财务建议。
@@ -223,7 +292,7 @@ export function buildPersonalReportSegments(context: PersonalReportContext): Rep
     {
       id: 'direction',
       maxTokens: 4000,
-      prompt: `这是三段报告的第2段。直接从第3章开始，不重复数据声明，约900-1200字。\n\n## 3. ${mode === 'historical' ? '人生阶段与公开经历回顾' : minor ? '成长阶段与生命节律' : mode === 'uncertain' ? '条件式人生观察' : '此刻的人生'}\n解释${mode === 'historical' ? '已发生的人生阶段和公开影响，不写当前年龄的现实规划' : '当前年龄在人类图爻线阶段、紫微身命结构、八字大运/流年的含义'}。无可靠大运数据时明确说“本次数据未提供大运起运”，不得编造。\n\n## 4. ${mode === 'historical' ? '天赋与历史影响主题' : minor ? '兴趣与潜能探索' : '天赋与方向'}\n提供探索方向表；每个方向写作可以尝试的可能性，并以实际兴趣和经历核对，不作为能力结论；给出具体编号避坑清单。${minor ? '补充尊重孩子自主表达的家庭支持方式与家长可直接使用的话术。' : ''}\n\n## 5. ${mode === 'historical' ? '文本中的健康与情绪主题边界' : '健康与情绪养护'}\n${mode === 'historical' ? '只说明报告文本中的象征性主题，不对已故人物作医学、现实健康或未来寿命判断。' : '不依据出生数据推断体质、疾病或健康风险；提供一般性的情绪觉察和休息建议，明确不构成诊断或治疗。'}\n\n**本段结束时直接结束，禁止写免责声明、禁止写任何收尾语或总结——后续章节会继续。**${shared}`,
+      prompt: `这是三段报告的第2段。直接从第3章开始，不重复数据声明，约900-1200字。\n\n## 3. ${mode === 'historical' ? '人生阶段与公开经历回顾' : minor ? '成长阶段与生命节律' : mode === 'uncertain' ? '条件式人生观察' : '此刻的人生'}\n解释${mode === 'historical' ? '已发生的人生阶段和公开影响，不写当前年龄的现实规划' : '当前大运干支与十神、紫微身命结构与四化、占星上升与主要相位所象征的阶段主题'}。数据声明里已有大运时，必须写出当前大运的干支与十神及其象征含义；只有声明写「本次数据未提供起运」时才说明缺数据，任何情况下不得编造大运。\n\n## 4. ${mode === 'historical' ? '天赋与历史影响主题' : minor ? '兴趣与潜能探索' : '天赋与方向'}\n提供探索方向表；每个方向写作可以尝试的可能性，并以实际兴趣和经历核对，不作为能力结论；给出具体编号避坑清单。${minor ? '补充尊重孩子自主表达的家庭支持方式与家长可直接使用的话术。' : ''}\n\n## 5. ${mode === 'historical' ? '文本中的健康与情绪主题边界' : '健康与情绪养护'}\n${mode === 'historical' ? '只说明报告文本中的象征性主题，不对已故人物作医学、现实健康或未来寿命判断。' : '不依据出生数据推断体质、疾病或健康风险；提供一般性的情绪觉察和休息建议，明确不构成诊断或治疗。'}\n\n**本段结束时直接结束，禁止写免责声明、禁止写任何收尾语或总结——后续章节会继续。**${shared}`,
     },
     {
       id: 'practice',

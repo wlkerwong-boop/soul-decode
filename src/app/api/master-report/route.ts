@@ -33,8 +33,18 @@ export async function POST(req: NextRequest) {
     const y=parseInt(year), m=parseInt(month), d=parseInt(day), h=hour === undefined || hour === null || hour === '' ? 12 : parseInt(hour);
     const mi = parseInt(body.minute) || 0;
     const tz = timezone || 'Asia/Shanghai';
-    const { lat, lon } = getBirthCoords(body.city, location);
-    const g = gender === '女' ? '女' : '男';
+    const coords = getBirthCoords(body.city, location);
+    const { lat, lon } = coords;
+    // 严格校验性别：非「男/女」直接报错，不再静默按男命排盘。
+    const rawGender = typeof gender === 'string' ? gender.trim() : '';
+    const genderMap: Record<string, string> = { 女: '女', 女性: '女', female: '女', f: '女', 男: '男', 男性: '男', male: '男', m: '男' };
+    const g = rawGender ? (genderMap[rawGender.toLowerCase()] || genderMap[rawGender]) : '男';
+    if (!g) {
+      return new Response(JSON.stringify({ error: 'gender 必须是「男」或「女」' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
     const now = new Date();
     const life = buildLifeContext({
       birthDate: formatBirthDateForLifecycle(y, m, d),
@@ -47,7 +57,7 @@ export async function POST(req: NextRequest) {
 
     // 并行计算全部7个系统
     const [baziResult, hdResult, ziweiResult, zodiacResult] = await Promise.all([
-      Promise.resolve(calculateReportBazi(y, m, d, h, mi)),
+      Promise.resolve(calculateReportBazi(y, m, d, h, mi, g)),
       Promise.resolve(calcHD(y, m, d, h, mi, tz, lat, lon)),
       Promise.resolve(calculateReportZiwei(y, m, d, h, g)),
       calcPlanetPositions(y, m, d, h, mi, lat, lon, tz),
@@ -63,6 +73,9 @@ export async function POST(req: NextRequest) {
       gender: g,
       birth: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')} ${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`,
       location: [body.location, body.city].filter(Boolean).join(' ') || '未提供',
+      locationNote: coords.approximate
+        ? `出生地按「${coords.matched || '省级中心'}」近似定位，上升与宫位可能偏差 1° 以上`
+        : undefined,
       bazi: baziResult,
       hd: hdResult,
       ziwei: ziweiResult,

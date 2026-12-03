@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
       const hour = birthHourOrNoon(person.hour);
       const minute = parseInt(person.minute) || 0;
       const timezone = person.timezone || CITY_TZ[person.city] || 'Asia/Shanghai';
-      const bazi = calculateReportBazi(year, month, day, hour, minute);
+      const bazi = calculateReportBazi(year, month, day, hour, minute, person.gender === '女' ? '女' : '男');
       const hd = await calculateBodygraph(
         `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
         `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`,

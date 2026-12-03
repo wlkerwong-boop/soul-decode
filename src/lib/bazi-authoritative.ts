@@ -1,4 +1,5 @@
 import { Solar } from 'lunar-javascript';
+import { computeBaziDeep } from './bazi-deep';
 
 const STEM_ELEMENTS: Record<string, string> = {
   甲: '木', 乙: '木', 丙: '火', 丁: '火', 戊: '土',
@@ -36,6 +37,7 @@ export function calculateAuthoritativeBazi(
   hour: number,
   minute = 0,
   _timezone = 'Asia/Shanghai',
+  gender = '男',
 ) {
   const local = normalizeBirthplaceParts(year, month, day, hour, minute);
   const lunar = (Solar as any)
@@ -51,11 +53,17 @@ export function calculateAuthoritativeBazi(
     STEM_ELEMENTS[pillar[0]],
     BRANCH_ELEMENTS[pillar[1]],
   ]).filter(Boolean);
-  const elementDistribution = elements.reduce<Record<string, number>>((distribution, element) => {
-    distribution[element] = (distribution[element] || 0) + 1;
-    return distribution;
-  }, {});
-  const dayStem = lunar.getDayGan();
+  const elementDistribution = ['木', '火', '土', '金', '水'].reduce<Record<string, number>>(
+    (distribution, element) => {
+      distribution[element] = elements.filter((value: string) => value === element).length;
+      return distribution;
+    },
+    {},
+  );
+  // 日主必须与四柱同源：夜间 23:00–23:59 属「晚子时」，四柱按子时换日，
+  // 若这里再用 getDayGan()（不换日）就会与 pillars[2] 打架，报告首屏自相矛盾。
+  const dayStem = pillars[2][0];
+  const deep = computeBaziDeep(local.year, local.month, local.day, local.hour, local.minute, gender);
   return {
     pillars,
     ganElements: pillars.map((pillar: string) => STEM_ELEMENTS[pillar[0]]),
@@ -63,6 +71,11 @@ export function calculateAuthoritativeBazi(
     elements,
     elementDistribution,
     dayMaster: `${dayStem}（${STEM_ELEMENTS[dayStem]}）`,
+    shiShen: deep.stemShiShen,
+    shiShenZhi: deep.branchShiShen,
+    hiddenStems: deep.hiddenStems,
+    relations: deep.relations,
+    dayun: deep.dayun,
     local,
   };
 }

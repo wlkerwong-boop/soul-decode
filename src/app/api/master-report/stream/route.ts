@@ -34,8 +34,19 @@ export async function POST(req: NextRequest) {
   const y = parseInt(year), m = parseInt(month), d = parseInt(day), h = hour === undefined || hour === null || hour === "" ? 12 : parseInt(hour);
   const mi = parseInt(body.minute) || 0;
   const tz = timezone || 'Asia/Shanghai';
-  const { lat, lon } = getBirthCoords(body.city, location);
-  const g = gender === '女' ? '女' : '男';
+  const coords = getBirthCoords(body.city, location);
+  const { lat, lon } = coords;
+  // 严格校验性别：曾出现过 'female' 被静默当「男」生成整份报告的事故。
+  const rawGender = typeof gender === 'string' ? gender.trim() : '';
+  const genderMap: Record<string, string> = { 女: '女', 女性: '女', female: '女', f: '女', 男: '男', 男性: '男', male: '男', m: '男' };
+  // 缺省（老调用方不传 gender）仍按「男」，但传了无法识别的值一律 400，不再静默错排。
+  const g = rawGender ? (genderMap[rawGender.toLowerCase()] || genderMap[rawGender]) : '男';
+  if (!g) {
+    return new Response(JSON.stringify({ error: 'gender 必须是「男」或「女」' }), {
+      status: 400,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   const now = new Date();
   const life = buildLifeContext({
     birthDate: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
@@ -50,7 +61,7 @@ export async function POST(req: NextRequest) {
     console.log(`[report-gen] ${new Date().toISOString()} status=${status} ${extra} ${Math.round((Date.now() - startedAt) / 1000)}s`);
 
   // 计算所有数据
-  const baziResult = calculateReportBazi(y, m, d, h, mi);
+  const baziResult = calculateReportBazi(y, m, d, h, mi, g);
   let hdResult: any;
   try {
     hdResult = await calcHD(y, m, d, h, mi, tz, lat, lon);
@@ -73,6 +84,9 @@ export async function POST(req: NextRequest) {
     gender: g,
     birth: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')} ${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`,
     location: [location, body.city].filter(Boolean).join(' ') || '未提供',
+    locationNote: coords.approximate
+      ? `出生地按「${coords.matched || '省级中心'}」近似定位（未精确到城市），上升与宫位可能偏差 1° 以上，请以本地经纬度核对`
+      : undefined,
     bazi: baziResult,
     hd: hdResult,
     ziwei: ziweiResult,

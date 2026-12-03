@@ -17,7 +17,7 @@ describe('master report birth time', () => {
     delete process.env.DEEPSEEK_API_KEY;
     try {
       await POST(new NextRequest('http://localhost/api/master-report/stream', { method: 'POST', body: JSON.stringify({ year:'1990', month:'5', day:'15', hour:'0', minute:'0', city:'昆明', location:'云南', gender:'男' }), headers:{'Content-Type':'application/json'} }));
-      expect(bazi).toHaveBeenCalledWith(1990, 5, 15, 0, 0);
+      expect(bazi).toHaveBeenCalledWith(1990, 5, 15, 0, 0, '男');
     } finally {
       if (old !== undefined) process.env.DEEPSEEK_API_KEY = old;
     }
