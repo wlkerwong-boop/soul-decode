@@ -135,9 +135,11 @@ function serializeContext(context: PersonalReportContext) {
   const planets = context.astrology?.planets?.map((planet: any) => `${planet.name}${planet.sign}座${planet.degree}°`).join('、') || context.astrology?.zodiac || '数据暂缺';
   const life = context.life;
   const ageLabel = life?.ageLabel || `当前年龄：${context.age}岁`;
+  const statusZh = { alive: '在世', deceased: '已故', unknown: '未知' } as const;
+  const modeZh = { current: '当前观察', historical: '历史回顾', uncertain: '状态待确认' } as const;
   const lifeLine = life
-    ? `生命周期：${life.status}；分析模式：${life.mode}；出生时刻可信度：${getTimeConfidenceLabel(life.timeConfidence)}；分析日期：${life.analysisDate}`
-    : '生命周期：在世当前人生模式；出生时刻可信度：精确';
+    ? `生命周期：${statusZh[life.status]}；分析模式：${modeZh[life.mode]}；出生时刻可信度：${getTimeConfidenceLabel(life.timeConfidence)}；分析日期：${life.analysisDate}`
+    : '生命周期：在世；分析模式：当前观察；出生时刻可信度：精确';
   return `出生：${context.birth}；出生地：${context.location}；${ageLabel}；性别：${context.gender}${context.locationNote ? `；坐标精度：${context.locationNote}` : ''}
 ${lifeLine}
 八字：${context.bazi.pillars.join(' ')}；日主${context.bazi.dayMaster}；五行${formatElementDistribution(context.bazi.elementDistribution)}
